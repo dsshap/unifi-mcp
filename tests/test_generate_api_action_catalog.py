@@ -415,7 +415,7 @@ def test_repository_catalog_is_complete_with_documented_exclusions() -> None:
 
     payload = json.loads(generator.render_catalog(REPO_ROOT))
 
-    assert len(payload["actions"]) == 355
+    assert len(payload["actions"]) == 356
     assert [item["name"] for item in payload["excluded"]] == [
         "access_subscribe_events",
         "protect_get_incident_evidence",
@@ -429,6 +429,10 @@ def test_repository_catalog_is_complete_with_documented_exclusions() -> None:
     assert "incident-evidence routes" in excluded_by_name["unifi_get_incident_evidence"]
     assert "incident-evidence routes" in excluded_by_name["protect_get_incident_evidence"]
     by_name = {item["name"]: item for item in payload["actions"]}
+    assert (
+        by_name["unifi_set_device_management_network"]["manager_attr"],
+        by_name["unifi_set_device_management_network"]["manager_method"],
+    ) == ("device_manager", "set_device_management_network")
     assert (by_name["unifi_list_events"]["manager_attr"], by_name["unifi_list_events"]["manager_method"]) == (
         "event_manager",
         "get_events",

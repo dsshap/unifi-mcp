@@ -138,6 +138,8 @@ DISPATCH_OVERRIDES: dict[str, tuple[str, str]] = {
     "unifi_update_device_radio": ("device_manager", "update_device_radio"),
     # The outdoor-mode preview reads the current value first.
     "unifi_set_device_outdoor_mode": ("device_manager", "set_device_outdoor_mode"),
+    # The management-network preview reads the current device and target first.
+    "unifi_set_device_management_network": ("device_manager", "set_device_management_network"),
     # The IP-settings preview reads the current settings first.
     "unifi_set_device_ip_settings": ("device_manager", "set_device_ip_settings"),
     # PDU and port-forward updates both pre-fetch current state for preview.
@@ -1531,6 +1533,13 @@ def _translate_device_ip_settings(args: dict[str, Any]) -> tuple[tuple[Any, ...]
     return (), {"device_mac": validated.device_mac, "mode": validated.mode, **fields}
 
 
+def _translate_device_management_network(args: dict[str, Any]) -> tuple[tuple[Any, ...], dict[str, Any]]:
+    from unifi_core.network.models._actions import SetDeviceManagementNetworkInput
+
+    validated = SetDeviceManagementNetworkInput(device_mac=args["mac_address"], network_id=args["network_id"])
+    return (), {"device_mac": validated.device_mac, "network_id": validated.network_id}
+
+
 def _snapshot_direct_result(args: dict[str, Any]) -> tuple[bool, Any]:
     if args.get("include_image", False):
         return False, None
@@ -2250,6 +2259,7 @@ DISPATCH_ARG_TRANSLATORS: dict[str, ArgTranslatorSpec] = {
     "unifi_set_device_led": _spec(_translate_device_led, "device_mac", "led_override"),
     "unifi_set_device_outdoor_mode": _spec(_translate_device_outdoor_mode, "device_mac", "mode"),
     "unifi_set_device_ip_settings": _spec(_translate_device_ip_settings, "device_mac", "mode", *_DEVICE_IP_FIELDS),
+    "unifi_set_device_management_network": _spec(_translate_device_management_network, "device_mac", "network_id"),
     "unifi_locate_device": _spec(_rename_and_drop(rename={"mac_address": "device_mac"}), "device_mac", "enabled"),
     "unifi_force_provision_device": _spec(_rename_and_drop(rename={"mac_address": "device_mac"}), "device_mac"),
     "unifi_toggle_device": _spec(_rename_and_drop(rename={"mac_address": "device_mac"}), "device_mac", "disabled"),

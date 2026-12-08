@@ -20,6 +20,7 @@ from unifi_core.network.models._actions import (
     RenameDeviceInput,
     SetDeviceIpSettingsInput,
     SetDeviceLedInput,
+    SetDeviceManagementNetworkInput,
     SetDeviceOutdoorModeInput,
     SetOutletStateInput,
     SetSiteLedsInput,
@@ -28,6 +29,7 @@ from unifi_core.network.models._actions import (
 from unifi_core.network.models.devices import validate_radio_update
 from unifi_core.network.read_views import shape_device_details, shape_device_list, shape_rogue_ap_list
 from unifi_core.redaction import redact_sensitive_fields
+from unifi_core.write_verification import format_tool_payload
 
 # Import the global FastMCP server instance, config, and managers
 from unifi_network_mcp.runtime import device_manager, server, should_redact_sensitive_fields
@@ -1146,6 +1148,84 @@ async def set_device_ip_settings(
     except Exception as e:
         logger.error("Error setting IP settings on [redacted]: %s", type(e).__name__)
         return {"success": False, "error": f"Failed to set IP settings on {mac_address}: {e}"}
+
+
+@server.tool(
+    name="unifi_set_device_management_network",
+    auth="local_only",
+    description=(
+        "Preview, then change an adopted access point or switch's management network (mgmt_network_id). "
+        "Only DHCP devices and enabled corporate or VLAN-only targets are supported; gateways and other device "
+        "types are refused. Requires Network session authentication and confirmation. The device re-provisions "
+        "and may disconnect; its uplink must carry the target network and DHCP must be available."
+    ),
+    permission_category="devices",
+    permission_action="update",
+    annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False),
+)
+async def set_device_management_network(
+    mac_address: Annotated[str, Field(description="MAC address of the AP or switch (from unifi_list_devices)")],
+    network_id: Annotated[
+        str,
+        Field(
+            description=(
+                "Target management network ID from unifi_list_networks. These IDs are scoped to the Network "
+                "network tool family — do not pass Integration API IDs."
+            )
+        ),
+    ],
+    confirm: Annotated[
+        bool,
+        Field(description="When true, applies the change. When false (default), returns a preview"),
+    ] = False,
+) -> Dict[str, Any]:
+    """Preview or change a device's management network without changing its IP settings."""
+    try:
+        SetDeviceManagementNetworkInput(device_mac=mac_address, network_id=network_id)
+    except ValidationError as e:
+        return {"success": False, "error": f"Invalid input: {e.errors()[0]['msg']}"}
+
+    try:
+        if not confirm:
+            change = await device_manager.preview_device_management_network(mac_address, network_id)
+            unchanged = change["unchanged"]
+            warnings = None
+            if not unchanged:
+                warnings = [
+                    "The device re-provisions and may drop off the network briefly.",
+                    "The target network must be carried by the device uplink and provide DHCP; otherwise the "
+                    "device can remain unreachable until physical recovery.",
+                ]
+            preview = preview_response(
+                action="update",
+                resource_type="device_management_network",
+                resource_id=mac_address,
+                resource_name=change.get("name") or mac_address,
+                current_state=change["current"],
+                proposed_changes=change["requested"],
+                warnings=warnings,
+            )
+            if unchanged:
+                preview["message"] = "Management network is already as requested; confirming changes nothing."
+            return preview
+
+        result = await device_manager.set_device_management_network(mac_address, network_id)
+        payload = format_tool_payload(
+            result,
+            site=device_manager._connection.site,
+            success_message=f"Management network updated for device '{mac_address}'.",
+        )
+        payload["mac_address"] = mac_address
+        payload["network_id"] = network_id
+        return payload
+    except (UniFiNotFoundError, UniFiValidationError) as e:
+        return {"success": False, "error": str(e)}
+    except Exception as e:
+        logger.error("Error setting device management network on [redacted]: %s", type(e).__name__)
+        return {
+            "success": False,
+            "error": f"Failed to update device management network for {mac_address}; inspect the device before retrying",
+        }
 
 
 @server.tool(

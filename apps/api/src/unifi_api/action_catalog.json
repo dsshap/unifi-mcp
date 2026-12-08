@@ -8756,6 +8756,34 @@
       }
     },
     {
+      "name": "unifi_set_device_management_network",
+      "product": "network",
+      "category": "devices",
+      "permission_action": "update",
+      "read_only_hint": false,
+      "auth_method": "local_only",
+      "manager_attr": "device_manager",
+      "manager_method": "set_device_management_network",
+      "input_schema": {
+        "properties": {
+          "mac_address": {
+            "description": "MAC address of the AP or switch (from unifi_list_devices)",
+            "type": "string"
+          },
+          "network_id": {
+            "description": "Target management network ID from unifi_list_networks. These IDs are scoped to the Network network tool family \u2014 do not pass Integration API IDs.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mac_address",
+          "network_id"
+        ],
+        "type": "object",
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "unifi_set_device_outdoor_mode",
       "product": "network",
       "category": "devices",
